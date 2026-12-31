@@ -35,7 +35,7 @@ git fetch --quiet --no-tags --filter=blob:none origin "$PATCH_SHA"
 git merge-base --is-ancestor "$ANCHOR" "$PATCH_SHA" || fail "Patch stack must descend from $MINIMUM"
 [[ $ANCHOR != "$PATCH_SHA" ]] || fail "Empty patch stack"
 [[ -z $(git rev-list --merges "$ANCHOR..$PATCH_SHA") ]] || fail "Keep the patch branch linear"
-git fetch --quiet --no-tags --depth=1 upstream "refs/tags/$TAG:refs/tags/$TAG"
+git fetch --quiet --no-tags --filter=blob:none upstream "refs/tags/$TAG:refs/tags/$TAG"
 release=$(git rev-parse "refs/tags/$TAG^{commit}")
 [[ $TAG != "$MINIMUM" || $release == "$ANCHOR" ]] || fail "Anchor tag moved"
 if [[ $MODE == record && $release != "$BASE" ]]; then fail "Tag moved while building"; fi

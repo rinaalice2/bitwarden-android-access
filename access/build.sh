@@ -9,9 +9,13 @@ sed -i -E "s/^appVersionName = .*/appVersionName = \"$version-access\"/; s/^appV
 grep -Fqx "appVersionCode = \"$GITHUB_RUN_NUMBER\"" "$catalog"
 grep -Fqx "appVersionName = \"$version-access\"" "$catalog"
 # Let AGP provision its exact platform (including minor API revisions) and build tools.
-ls "$ANDROID_HOME/platforms"
+plugin=io/gitlab/arturbosch/detekt/io.gitlab.arturbosch.detekt.gradle.plugin
+for registry in https://plugins.gradle.org/m2 https://repo.maven.apache.org/maven2; do
+    curl -sSL --max-time 30 -o /dev/null -w "$registry detekt metadata HTTP %{http_code}\n" \
+        "$registry/$plugin/1.23.8/io.gitlab.arturbosch.detekt.gradle.plugin-1.23.8.pom" || true
+done
 # Use only the job's read-only packages token, never the signing credentials.
-./gradlew --no-daemon --max-workers=2 --console=plain \
+./gradlew --info --no-daemon --max-workers=2 --console=plain \
     :network:testDebugUnitTest --tests 'com.bitwarden.network.interceptor.AccessInterceptorTest' \
     :app:assembleFdroidRelease
 apks=(app/build/outputs/apk/fdroid/release/*.apk)

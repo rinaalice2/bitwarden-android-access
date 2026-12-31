@@ -31,6 +31,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Verify refresh logic against local Git fixtures
+        run: bash access/test-rebase.sh
       - name: Select stable Password Manager and rebase
         id: prepare
         env:
@@ -41,6 +43,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f131e8634966bd73d06cc69884922b02e6faf92
+        if: steps.prepare.outputs.ready == 'true'
+        with:
+          cache-disabled: true
       - name: Run tests and assemble F-Droid release
         if: steps.prepare.outputs.ready == 'true'
         env:
