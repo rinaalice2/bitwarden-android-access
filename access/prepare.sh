@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# No code from the upstream or patch checkout runs here, including in the write job.
+UPSTREAM=bitwarden/android
+ANCHOR=ea356b94ff090bde8329fd0a73589deeff7b8d0e
+MINIMUM=v2026.12.0-bwpm
+MODE=${1:-prepare}
+repo=https://github.com/$GITHUB_REPOSITORY.git
+fail() { echo "::error::$*" >&2; exit 1; }
+if [[ $MODE == prepare ]]; then
+    TAG=$(gh api "repos/$UPSTREAM/releases?per_page=100" |
+        jq -r '.[] | select(.draft == false and .prerelease == false) | .tag_name |
+          select(test("^v[0-9]{4}\\.[0-9]{1,2}\\.[0-9]+-bwpm$"))' | sort -V | tail -1)
+    [[ -n $TAG && $(printf '%s\n' "$TAG" "$MINIMUM" | sort -V | head -1) == "$MINIMUM" ]] ||
+        fail "No supported stable Password Manager release"
+    PATCH_SHA=$(git ls-remote --exit-code "$repo" refs/heads/access-patches | cut -f1)
+fi
+[[ $TAG =~ ^v[0-9]{4}\.[0-9]{1,2}\.[0-9]+-bwpm$ && $PATCH_SHA =~ ^[a-f0-9]{40}$ ]] || fail "Bad ref"
+branch="access-builds/$TAG/${PATCH_SHA:0:12}-${GITHUB_SHA:0:12}"
+if [[ $MODE == prepare && $GITHUB_EVENT_NAME == schedule ]]; then
+    refs=$(git ls-remote "$repo" "refs/heads/$branch")
+    if [[ -n $refs ]]; then
+        echo "Already built $TAG with $PATCH_SHA." >> "$GITHUB_STEP_SUMMARY"
+        exit 0
+    fi
+fi
+
+git init -q source
+cd source
+git config user.name 'github-actions[bot]'
+git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+git remote add origin "$repo"
+git remote add upstream "https://github.com/$UPSTREAM.git"
+git fetch --quiet --no-tags --filter=blob:none origin "$PATCH_SHA"
+git merge-base --is-ancestor "$ANCHOR" "$PATCH_SHA" || fail "Patch stack must descend from $MINIMUM"
+[[ $ANCHOR != "$PATCH_SHA" ]] || fail "Empty patch stack"
+[[ -z $(git rev-list --merges "$ANCHOR..$PATCH_SHA") ]] || fail "Keep the patch branch linear"
+git fetch --quiet --no-tags --depth=1 upstream "refs/tags/$TAG:refs/tags/$TAG"
+release=$(git rev-parse "refs/tags/$TAG^{commit}")
+[[ $TAG != "$MINIMUM" || $release == "$ANCHOR" ]] || fail "Anchor tag moved"
+if [[ $MODE == record && $release != "$BASE" ]]; then fail "Tag moved while building"; fi
+git switch --quiet --detach "$PATCH_SHA"
+if [[ $release != "$ANCHOR" ]]; then
+    git -c rebase.updateRefs=false rebase --onto "$release" "$ANCHOR" HEAD || {
+        git diff --name-only --diff-filter=U
+        git rebase --abort || true
+        fail "Conflict on $TAG. Fix access-patches and run Access Android again."
+    }
+fi
+# Never activate upstream workflows in the fork's generated branches.
+git rm -qr --ignore-unmatch .github/workflows
+git diff --cached --quiet || git commit -qm "Exclude upstream deployment workflows in fork builds"
+tree=$(git rev-parse 'HEAD^{tree}')
+if [[ $MODE == record ]]; then
+    [[ $TREE == "$tree" ]] || fail "Recreated source does not match tested tree"
+    gh auth setup-git
+    if [[ -z $(git ls-remote origin "refs/heads/$branch") ]]; then
+        git push origin "HEAD:refs/heads/$branch"
+    fi
+    echo "[Rebased source ($TAG)](https://github.com/$GITHUB_REPOSITORY/tree/$branch)" >> "$GITHUB_STEP_SUMMARY"
+else
+    printf 'tag=%s\nbase=%s\npatch=%s\ntree=%s\nready=true\n' "$TAG" "$release" "$PATCH_SHA" "$tree" >> "$GITHUB_OUTPUT"
+    printf 'Upstream %s (%s) · patches %s · tree %s\n' "$TAG" "$release" "$PATCH_SHA" "$tree" >> "$GITHUB_STEP_SUMMARY"
+fi
