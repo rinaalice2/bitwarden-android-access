@@ -1,0 +1,109 @@
+name: Access Android
+run-name: Access APK · ${{ github.event_name }} · ${{ github.run_number }}
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 1 * * *'
+  push:
+    branches: [main]
+    paths: ['access/**', '.github/workflows/access.yml']
+
+permissions: {}
+concurrency:
+  group: access-android
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'rinaalice2/bitwarden-android-access' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      ready: ${{ steps.prepare.outputs.ready }}
+      tag: ${{ steps.prepare.outputs.tag }}
+      base: ${{ steps.prepare.outputs.base }}
+      patch: ${{ steps.prepare.outputs.patch }}
+      tree: ${{ steps.prepare.outputs.tree }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Select stable Password Manager and rebase
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash access/prepare.sh
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        if: steps.prepare.outputs.ready == 'true'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Run tests and assemble F-Droid release
+        if: steps.prepare.outputs.ready == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.prepare.outputs.tag }}
+        run: bash access/build.sh
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: steps.prepare.outputs.ready == 'true'
+        with:
+          name: unsigned
+          path: out/unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  sign:
+    needs: build
+    if: needs.build.outputs.ready == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: unsigned
+          path: input
+      - name: Sign and verify on a fresh runner
+        id: sign
+        env:
+          STORE: ${{ secrets.ACCESS_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ACCESS_KEYSTORE_PASSWORD }}
+          TAG: ${{ needs.build.outputs.tag }}
+          BASE: ${{ needs.build.outputs.base }}
+          PATCH_SHA: ${{ needs.build.outputs.patch }}
+          TREE: ${{ needs.build.outputs.tree }}
+        run: bash access/sign.sh
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: Access-${{ needs.build.outputs.tag }}-${{ steps.sign.outputs.mode }}-${{ github.run_number }}
+          path: signed/
+          if-no-files-found: error
+          retention-days: 60
+          compression-level: 0
+
+  record:
+    needs: [build, sign]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Publish rebased source without running upstream code
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+          BASE: ${{ needs.build.outputs.base }}
+          PATCH_SHA: ${{ needs.build.outputs.patch }}
+          TREE: ${{ needs.build.outputs.tree }}
+        run: bash access/prepare.sh record
