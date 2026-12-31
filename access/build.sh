@@ -8,11 +8,8 @@ catalog=gradle/libs.versions.toml
 sed -i -E "s/^appVersionName = .*/appVersionName = \"$version-access\"/; s/^appVersionCode = .*/appVersionCode = \"$GITHUB_RUN_NUMBER\"/" "$catalog"
 grep -Fqx "appVersionCode = \"$GITHUB_RUN_NUMBER\"" "$catalog"
 grep -Fqx "appVersionName = \"$version-access\"" "$catalog"
-sdk=$(awk -F'"' '/^compileSdk = /{print $2}' "$catalog")
-[[ $sdk =~ ^[0-9]+$ ]]
-if [[ ! -f "$ANDROID_HOME/platforms/android-$sdk/android.jar" ]]; then
-    "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-$sdk"
-fi
+# Let AGP provision its exact platform (including minor API revisions) and build tools.
+ls "$ANDROID_HOME/platforms"
 # Use only the job's read-only packages token, never the signing credentials.
 ./gradlew --no-daemon --max-workers=2 --console=plain \
     :network:testDebugUnitTest --tests 'com.bitwarden.network.interceptor.AccessInterceptorTest' \
