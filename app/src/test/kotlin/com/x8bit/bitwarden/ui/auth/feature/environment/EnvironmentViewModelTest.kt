@@ -817,6 +817,7 @@ class EnvironmentViewModelTest : BaseViewModelTest() {
         savedStateHandle: SavedStateHandle = SavedStateHandle(),
     ): EnvironmentViewModel =
         EnvironmentViewModel(
+            accessStore = mockk(relaxed = true),
             environmentRepository = fakeEnvironmentRepository,
             certificateManager = mockCertificateManager,
             fileManager = mockFileManager,

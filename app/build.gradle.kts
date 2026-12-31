@@ -127,6 +127,7 @@ configure<ApplicationExtension> {
             buildConfigField(type = "boolean", name = "HAS_LOGS_ENABLED", value = "false")
         }
         release {
+            applicationIdSuffix = ".access"
             isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true

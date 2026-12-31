@@ -1,0 +1,12 @@
+<resources>
+    <string name="gateway_title">Cloudflare Access / HTTPヘッダー（任意）</string>
+    <string name="gateway_url">ヘッダーを使うには https:// から始まる専用のサーバーURLをパスなしで入力してください。</string>
+    <string name="gateway_hint">送信先は %1$s のみです。トークンのIDとシークレット、またはX-ヘッダーを入力し、上の「保存」を押してください。</string>
+    <string name="gateway_saved">%1$s に設定済みです。すべて空欄なら維持し、入力すると全ヘッダーを置き換えます。</string>
+    <string name="gateway_name">追加のヘッダー名（X-…）</string>
+    <string name="gateway_value">追加のヘッダー値</string>
+    <string name="gateway_remove">保存時に登録済みヘッダーを削除</string>
+    <string name="gateway_undo">削除を取り消す</string>
+    <string name="gateway_invalid">Cloudflareの2項目を両方、または有効なX-ヘッダーの名前と値を入力してください。値は空白なしの半角英数記号に限ります。</string>
+    <string name="gateway_error">ヘッダーを保存できませんでした。端末のセキュリティ設定を確認してください。</string>
+</resources>

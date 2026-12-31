@@ -68,6 +68,7 @@ internal class BitwardenServiceClientImpl(
 
     private val retrofits: Retrofits by lazy {
         RetrofitsImpl(
+            accessHeaders = bitwardenServiceClientConfig.accessHeaders,
             authTokenManager = authTokenManager,
             baseUrlInterceptors = BaseUrlInterceptors(
                 baseUrlsProvider = bitwardenServiceClientConfig.baseUrlsProvider,

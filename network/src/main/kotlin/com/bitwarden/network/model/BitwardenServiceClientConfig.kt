@@ -1,6 +1,7 @@
 package com.bitwarden.network.model
 
 import com.bitwarden.network.BitwardenServiceClient
+import com.bitwarden.network.interceptor.AccessHeaders
 import com.bitwarden.network.interceptor.AuthTokenProvider
 import com.bitwarden.network.interceptor.BaseUrlsProvider
 import com.bitwarden.network.provider.AppIdProvider
@@ -22,6 +23,7 @@ data class BitwardenServiceClientConfig(
     val permissionProvider: PermissionProvider,
     val clock: Clock,
     val enableHttpBodyLogging: Boolean = false,
+    val accessHeaders: (String) -> AccessHeaders? = { null },
 ) {
     /**
      * Models data about the client application.

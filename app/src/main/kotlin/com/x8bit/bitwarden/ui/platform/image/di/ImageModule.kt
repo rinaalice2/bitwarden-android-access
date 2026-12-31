@@ -3,7 +3,9 @@ package com.x8bit.bitwarden.ui.platform.image.di
 import android.content.Context
 import coil3.ImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import com.bitwarden.network.interceptor.AccessInterceptor
 import com.bitwarden.network.ssl.createMtlsOkHttpClient
+import com.x8bit.bitwarden.data.platform.datasource.disk.AccessHeaderStore
 import com.x8bit.bitwarden.data.platform.manager.CertificateManager
 import com.x8bit.bitwarden.data.platform.manager.network.NetworkCookieManager
 import com.x8bit.bitwarden.ui.platform.image.ImageCookieInterceptor
@@ -36,6 +38,7 @@ object ImageModule {
         @ApplicationContext context: Context,
         certificateManager: CertificateManager,
         networkCookieManager: NetworkCookieManager,
+        accessHeaderStore: AccessHeaderStore,
     ): ImageLoader = ImageLoader
         .Builder(context = context)
         .components {
@@ -46,6 +49,7 @@ object ImageModule {
                             .createMtlsOkHttpClient()
                             .newBuilder()
                             .addNetworkInterceptor(ImageCookieInterceptor(networkCookieManager))
+                            .addNetworkInterceptor(AccessInterceptor(accessHeaderStore::read))
                             .build()
                     },
                 ),

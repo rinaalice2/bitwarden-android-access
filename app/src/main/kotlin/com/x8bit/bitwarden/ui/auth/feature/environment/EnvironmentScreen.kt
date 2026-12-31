@@ -215,6 +215,8 @@ fun EnvironmentScreen(
                     .standardHorizontalMargin(),
             )
 
+            AccessFields(server = state.serverUrl, viewModel = viewModel)
+
             Spacer(modifier = Modifier.height(16.dp))
 
             BitwardenListHeaderText(

@@ -11,6 +11,7 @@ import com.bitwarden.network.service.FillAssistService
 import com.bitwarden.network.service.PushService
 import com.x8bit.bitwarden.data.auth.datasource.disk.AuthDiskSource
 import com.x8bit.bitwarden.data.auth.manager.AuthTokenManager
+import com.x8bit.bitwarden.data.platform.datasource.disk.AccessHeaderStore
 import com.x8bit.bitwarden.data.platform.datasource.network.util.HEADER_VALUE_CLIENT_NAME
 import com.x8bit.bitwarden.data.platform.datasource.network.util.HEADER_VALUE_CLIENT_VERSION
 import com.x8bit.bitwarden.data.platform.datasource.network.util.HEADER_VALUE_USER_AGENT
@@ -68,8 +69,10 @@ object PlatformNetworkModule {
         networkCookieManager: NetworkCookieManager,
         networkPermissionManager: NetworkPermissionManager,
         clock: Clock,
+        accessHeaderStore: AccessHeaderStore,
     ): BitwardenServiceClientConfig = BitwardenServiceClientConfig(
         clock = clock,
+        accessHeaders = accessHeaderStore::read,
         appIdProvider = authDiskSource,
         clientData = BitwardenServiceClientConfig.ClientData(
             userAgent = HEADER_VALUE_USER_AGENT,

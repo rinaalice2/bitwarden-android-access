@@ -2,6 +2,9 @@ package com.x8bit.bitwarden.ui.auth.feature.environment
 
 import android.net.Uri
 import android.os.Parcelable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -9,6 +12,7 @@ import com.bitwarden.core.data.manager.BuildInfoManager
 import com.bitwarden.data.datasource.disk.model.EnvironmentUrlDataJson
 import com.bitwarden.data.manager.file.FileManager
 import com.bitwarden.data.repository.model.Environment
+import com.bitwarden.network.interceptor.AccessHeaders
 import com.bitwarden.ui.platform.base.BaseViewModel
 import com.bitwarden.ui.platform.base.util.isValidUri
 import com.bitwarden.ui.platform.base.util.orNullIfBlank
@@ -19,6 +23,8 @@ import com.bitwarden.ui.platform.model.FileData
 import com.bitwarden.ui.platform.resource.BitwardenString
 import com.bitwarden.ui.util.Text
 import com.bitwarden.ui.util.asText
+import com.x8bit.bitwarden.R
+import com.x8bit.bitwarden.data.platform.datasource.disk.AccessHeaderStore
 import com.x8bit.bitwarden.data.platform.datasource.disk.model.MutualTlsKeyHost
 import com.x8bit.bitwarden.data.platform.manager.CertificateManager
 import com.x8bit.bitwarden.data.platform.manager.model.ImportPrivateKeyResult
@@ -26,6 +32,7 @@ import com.x8bit.bitwarden.data.platform.repository.EnvironmentRepository
 import com.x8bit.bitwarden.ui.platform.manager.keychain.model.PrivateKeyAliasSelectionResult
 import com.x8bit.bitwarden.ui.platform.model.SnackbarRelay
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -34,7 +41,6 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.parcelize.Parcelize
-import javax.inject.Inject
 
 private const val KEY_STATE = "state"
 
@@ -44,6 +50,7 @@ private const val KEY_STATE = "state"
 @Suppress("TooManyFunctions")
 @HiltViewModel
 class EnvironmentViewModel @Inject constructor(
+    internal val accessStore: AccessHeaderStore,
     private val environmentRepository: EnvironmentRepository,
     private val fileManager: FileManager,
     private val certificateManager: CertificateManager,
@@ -72,6 +79,25 @@ class EnvironmentViewModel @Inject constructor(
         )
     },
 ) {
+
+    internal var access by mutableStateOf(AccessDraft())
+        private set
+
+    private fun saveAccess(): Boolean {
+        val draft = access
+        if (draft.untouched) return true
+        val origin = AccessHeaders.origin(state.serverUrl)
+        val headers = AccessHeaders.create(draft.id, draft.secret, draft.name, draft.value)
+        if (origin == null || (!draft.remove && headers == null)) {
+            showErrorDialog(R.string.gateway_invalid.asText())
+            return false
+        }
+        val saved = runCatching {
+            accessStore.write(origin, if (draft.remove) null else headers)
+        }.getOrDefault(false)
+        if (!saved) showErrorDialog(R.string.gateway_error.asText())
+        return saved
+    }
 
     init {
         stateFlow
@@ -152,6 +178,8 @@ class EnvironmentViewModel @Inject constructor(
         val updatedApiServerUrl = state.apiServerUrl.prefixHttpsIfNecessaryOrNull()
         val updatedIdentityServerUrl = state.identityServerUrl.prefixHttpsIfNecessaryOrNull()
         val updatedIconsServerUrl = state.iconsServerUrl.prefixHttpsIfNecessaryOrNull()
+        if (!saveAccess()) return
+        access = AccessDraft()
         environmentRepository.environment = Environment.SelfHosted(
             environmentUrlData = EnvironmentUrlDataJson(
                 base = updatedServerUrl,
@@ -177,6 +205,7 @@ class EnvironmentViewModel @Inject constructor(
     private fun handleServerUrlChangeAction(
         action: EnvironmentAction.ServerUrlChange,
     ) {
+        if (state.serverUrl != action.serverUrl) access = AccessDraft()
         mutableStateFlow.update {
             it.copy(serverUrl = action.serverUrl)
         }

@@ -1,6 +1,8 @@
 package com.bitwarden.network.retrofit
 
 import com.bitwarden.network.core.NetworkResultCallAdapterFactory
+import com.bitwarden.network.interceptor.AccessHeaders
+import com.bitwarden.network.interceptor.AccessInterceptor
 import com.bitwarden.network.interceptor.AuthTokenManager
 import com.bitwarden.network.interceptor.BaseUrlInterceptor
 import com.bitwarden.network.interceptor.BaseUrlInterceptors
@@ -33,6 +35,7 @@ internal class RetrofitsImpl(
     private val permissionInterceptor: PermissionInterceptor,
     private val certificateProvider: CertificateProvider,
     private val logHttpBody: Boolean = false,
+    accessHeaders: (String) -> AccessHeaders? = { null },
 ) : Retrofits {
     //region Authenticated Retrofits
 
@@ -110,6 +113,7 @@ internal class RetrofitsImpl(
     private val baseOkHttpClient: OkHttpClient = OkHttpClient.Builder()
         .addInterceptor(headersInterceptor)
         .addNetworkInterceptor(cookieInterceptor)
+        .addNetworkInterceptor(AccessInterceptor(accessHeaders))
         .configureSsl(certificateProvider = certificateProvider)
         .build()
 

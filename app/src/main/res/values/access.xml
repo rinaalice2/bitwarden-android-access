@@ -1,0 +1,12 @@
+<resources>
+    <string name="gateway_title">Cloudflare Access / HTTP headers (optional)</string>
+    <string name="gateway_url">Use a dedicated https:// server URL with no path to enable headers.</string>
+    <string name="gateway_hint">Only sent to %1$s · Enter a service token pair or an X- header. Tap Save above.</string>
+    <string name="gateway_saved">Saved for %1$s · Leave all fields empty to keep, or re-enter all headers to replace.</string>
+    <string name="gateway_name">Optional header name (X-…)</string>
+    <string name="gateway_value">Optional header value</string>
+    <string name="gateway_remove">Remove saved headers on Save</string>
+    <string name="gateway_undo">Removal pending · Undo</string>
+    <string name="gateway_invalid">Enter both Cloudflare fields or a valid X- header and value. Use visible ASCII without spaces.</string>
+    <string name="gateway_error">Could not save gateway credentials. Check device security and retry.</string>
+</resources>
