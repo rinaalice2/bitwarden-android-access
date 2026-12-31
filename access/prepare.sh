@@ -18,8 +18,11 @@ fi
 [[ $TAG =~ ^v[0-9]{4}\.[0-9]{1,2}\.[0-9]+-bwpm$ && $PATCH_SHA =~ ^[a-f0-9]{40}$ ]] || fail "Bad ref"
 branch="access-builds/$TAG/${PATCH_SHA:0:12}-${GITHUB_SHA:0:12}"
 if [[ $MODE == prepare && $GITHUB_EVENT_NAME == schedule ]]; then
-    refs=$(git ls-remote "$repo" "refs/heads/$branch")
-    if [[ -n $refs ]]; then
+    releases=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100")
+    if jq -e --arg marker "<!-- built $branch -->" '
+        any(.[]; (.draft == false) and ((.body // "") | contains($marker)) and
+            any(.assets[]; .state == "uploaded" and (.name | endswith(".apk")) and .size > 0))
+        ' <<<"$releases" >/dev/null; then
         echo "Already built $TAG with $PATCH_SHA." >> "$GITHUB_STEP_SUMMARY"
         exit 0
     fi
@@ -35,7 +38,7 @@ git fetch --quiet --no-tags --filter=blob:none origin "$PATCH_SHA"
 git merge-base --is-ancestor "$ANCHOR" "$PATCH_SHA" || fail "Patch stack must descend from $MINIMUM"
 [[ $ANCHOR != "$PATCH_SHA" ]] || fail "Empty patch stack"
 [[ -z $(git rev-list --merges "$ANCHOR..$PATCH_SHA") ]] || fail "Keep the patch branch linear"
-git fetch --quiet --no-tags --filter=blob:none upstream "refs/tags/$TAG:refs/tags/$TAG"
+git fetch --quiet --no-tags upstream "refs/tags/$TAG:refs/tags/$TAG"
 release=$(git rev-parse "refs/tags/$TAG^{commit}")
 [[ $TAG != "$MINIMUM" || $release == "$ANCHOR" ]] || fail "Anchor tag moved"
 if [[ $MODE == record && $release != "$BASE" ]]; then fail "Tag moved while building"; fi
@@ -54,9 +57,15 @@ tree=$(git rev-parse 'HEAD^{tree}')
 if [[ $MODE == record ]]; then
     [[ $TREE == "$tree" ]] || fail "Recreated source does not match tested tree"
     gh auth setup-git
-    if [[ -z $(git ls-remote origin "refs/heads/$branch") ]]; then
+    recorded=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
+    if [[ -z $recorded ]]; then
         git push origin "HEAD:refs/heads/$branch"
+        recorded=$(git rev-parse HEAD)
+    else
+        git fetch --quiet --no-tags origin "$recorded"
+        [[ $(git rev-parse "$recorded^{tree}") == "$tree" ]] || fail "Recorded branch mismatch"
     fi
+    echo "source=$recorded" >> "$GITHUB_OUTPUT"
     echo "[Rebased source ($TAG)](https://github.com/$GITHUB_REPOSITORY/tree/$branch)" >> "$GITHUB_STEP_SUMMARY"
 else
     printf 'tag=%s\nbase=%s\npatch=%s\ntree=%s\nready=true\n' "$TAG" "$release" "$PATCH_SHA" "$tree" >> "$GITHUB_OUTPUT"

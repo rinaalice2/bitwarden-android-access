@@ -1,3 +1,64 @@
+# Vault Access for Android
+
+Bitwarden Android の公開ソースをベースにした非公式の個人用フォークです。セルフホストのログイン、同期、添付ファイルなどの API 通信と、アプリ内のアイコン取得に Cloudflare Access のサービス認証を追加します。Android の VPN 枠は使いません。
+
+[APK のダウンロード](https://github.com/rinaalice2/bitwarden-android-access/releases) · [ビルド](https://github.com/rinaalice2/bitwarden-android-access/actions/workflows/access.yml) · [アプリの変更内容](https://github.com/rinaalice2/bitwarden-android-access/tree/access-patches) · [上流との差分](https://github.com/rinaalice2/bitwarden-android-access/compare/ea356b94ff090bde8329fd0a73589deeff7b8d0e...access-patches) · [公式リリース](https://github.com/bitwarden/android/releases)
+
+## APK を試す
+
+1. [Releases](https://github.com/rinaalice2/bitwarden-android-access/releases) の **Assets** から `VaultAccess-…apk` をダウンロードします。検証用の一時署名は **Pre-release** と表示されます。
+2. 同じリリースの `SHA256SUMS` と `verification.txt` にハッシュ、署名証明書の指紋、ソースの識別子を記録しています。手動でビルドする場合は Actions の **Access Android** → **Run workflow** で `main` を選びます。
+3. アプリ名は **Vault Access**、パッケージ名は `com.x8bit.bitwarden.access` です。公式版とは別にインストールできます。F-Droid 向けのリリース構成を使うため Firebase のプッシュ通知はありません。必要な時に手動で同期してください。
+
+**preview は検証用です。** 毎回別の鍵を使い、ジョブ終了時に破棄します。上書き更新できないためテスト用アカウントで試してください。初回の実運用前に以下の固定署名を設定してください。アプリ削除時には端末内のデータも消えます。
+
+## 固定署名を一度だけ設定する
+
+新しい専用鍵を作る場合は、JDK 21 と GitHub CLI がある信頼できる端末で、このフォークの `main` をチェックアウトします。リポジトリの Actions シークレットを管理できるアカウントで GitHub CLI にログインし、[スクリプト](tools/setup-signing.sh) を確認してから実行します。
+
+```bash
+bash tools/setup-signing.sh
+```
+
+パスワードは他のサービスと共用せず、パスワード管理アプリのマスターパスワードとも別にしてください。鍵は `~/.vault-access-signing/android.p12` に作成されます。鍵とパスワードは別々に安全な場所にバックアップしてください。スクリプトは既存の鍵やシークレットがあると停止し、新規登録が完了するとビルドを開始します。
+
+すでに専用鍵がある場合は [Actions secrets](https://github.com/rinaalice2/bitwarden-android-access/settings/secrets/actions) に以下を登録し、手動実行してください。GitHub 上での自動更新に個人用アクセストークンは不要です。
+
+| シークレット | 内容 |
+| --- | --- |
+| `ACCESS_KEYSTORE_BASE64` | エイリアスが `access` の PKCS#12 ファイルを Base64 化した値 |
+| `ACCESS_KEYSTORE_PASSWORD` | ストアと秘密鍵に共通のパスワード |
+
+片方だけ設定されていると署名は失敗します。固定署名の初回は preview をアンインストールしてから導入します。以後は同じ鍵を維持し、新しい実行番号の APK を使用してください。公開フォークの書き込み権限を信頼できる人だけに制限してください。
+
+## サーバーと Android の設定
+
+1. Vaultwarden 専用のホスト名を用意します。Cloudflare Access のアプリをホスト名全体に設定し、[端末別の Service Token](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/) を許可する **Service Auth** ポリシーを作ります。管理ページは外部から到達させず、API を Access の対象外にしないでください。
+2. その後に Cloudflare Tunnel でホスト名を接続します。自宅側でポートを転送する必要はありません。外部には Cloudflare の入口があり、HTTPS は Cloudflare で終端されます。認証情報なしのリクエストが Vaultwarden に到達しないことを確認してください。
+3. Vault Access のログイン画面でセルフホストを選び、サーバー URL に `https://vault.example.org` のように入力します。パス、クエリ、ユーザー情報は指定できません。ポートを明示できます。
+4. **Cloudflare Access / HTTPヘッダー** に `CF-Access-Client-Id` と `CF-Access-Client-Secret` を両方入力し、上部の保存を押します。その他のリバースプロキシ用に追加の `X-` ヘッダーを1組設定できます。通常は空欄で構いません。値には空白を含まない印字可能な ASCII 文字を使います。
+5. テスト用の保管庫でログイン、項目の追加、別端末との同期を確認してください。サービス認証とは別に Vaultwarden のログインと二段階認証も必要に応じて設定します。
+
+### 秘密情報の取り扱い
+
+- サービストークンは端末で入力します。GitHub、ソース、APK やログには入れません。既存の Android Keystore 対応ストレージで暗号化し、HTTPS のホストとポート単位で保存します。同一サーバーの全アカウントで共有し、ログアウト後も保持します。
+- 保存済みの場合、全欄を空にして保存すると設定を維持します。変更時は全項目を再入力してください。削除は該当 URL で削除ボタンを選び、上部の保存を押します。端末を紛失した場合は Cloudflare でも失効させてください。
+- ホスト名の部分一致やサブドメインを許可しません。ヘッダーは送信直前に付け、リダイレクト先で再判定します。別のアプリ、外部ブラウザ、ブラウザ拡張、WebView の認証フローには適用されません。オフライン編集を追加する変更も含みません。
+
+## 自動リベースの仕組み
+
+- `main` には[ワークフロー](.github/workflows/access.yml)と管理スクリプトがあります。アプリの変更は `access-patches` に置きます。変更を足す場合は基点 `v2026.12.0-bwpm` からの直線的な履歴を保ってください。
+- 毎日 10:23（日本時間）に GitHub Actions が公式の直近100件のリリースを検索し、下書き・プレリリース・Authenticator を除外した `v年.月.修正版-bwpm` の最高バージョンを選びます。GitHub の混雑で開始が遅れる場合があります。
+- [prepare.sh](access/prepare.sh) が一時作業ツリーで `git rebase --onto` を実行します。競合時は上書きせずに失敗し、ファイル名をログに残します。パッチを修正後、手動で再実行してください。
+- テスト・ビルド、署名・検証、ソース記録・リリース公開は別ランナーで実行します。ビルドには署名鍵や書き込み権限を渡しません。署名ジョブでは上流の Gradle を実行しません。生成したブランチでは上流のワークフローを取り除きます。
+- 成功したソースは `access-builds/公式タグ/パッチID-管理ブランチID` に保存します。ビルド時の版名はタグから、versionCode は実行番号から注入します。署名済み APK と検証用ファイルを GitHub Releases に公開し、同じ組み合わせが公開済みなら定期実行時にスキップします。手動実行なら同じ版でも再ビルドできます。APK は Actions の成果物にも60日間保存し、自動インストールは行いません。
+- GitHub が長期間活動のない公開リポジトリの定期実行を停止した場合、Actions で再度有効化してください。
+- リベースの単体確認は `bash access/test-rebase.sh` でローカルの一時 Git リポジトリのみを使って実行できます。
+
+[Bitwarden Android](https://github.com/bitwarden/android) をベースにした非公式ビルドです。[GPLv3](LICENSE.txt) と上流の著作権表示が適用されます。
+
+---
+
 # Bitwarden Android
 
 ## Contents

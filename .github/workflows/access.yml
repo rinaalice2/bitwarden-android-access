@@ -64,6 +64,8 @@ jobs:
 
   sign:
     needs: build
+    outputs:
+      mode: ${{ steps.sign.outputs.mode }}
     if: needs.build.outputs.ready == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -95,7 +97,7 @@ jobs:
           retention-days: 60
           compression-level: 0
 
-  record:
+  publish:
     needs: [build, sign]
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -105,7 +107,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: Access-${{ needs.build.outputs.tag }}-${{ needs.sign.outputs.mode }}-${{ github.run_number }}
+          path: signed
       - name: Publish rebased source without running upstream code
+        id: record
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.build.outputs.tag }}
@@ -113,3 +120,12 @@ jobs:
           PATCH_SHA: ${{ needs.build.outputs.patch }}
           TREE: ${{ needs.build.outputs.tree }}
         run: bash access/prepare.sh record
+      - name: Publish signed APK and checksums to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+          SOURCE_SHA: ${{ steps.record.outputs.source }}
+          PATCH_SHA: ${{ needs.build.outputs.patch }}
+          TREE: ${{ needs.build.outputs.tree }}
+          MODE: ${{ needs.sign.outputs.mode }}
+        run: bash access/release.sh

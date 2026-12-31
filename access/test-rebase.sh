@@ -34,7 +34,15 @@ cd ..
 sed -e "s/^ANCHOR=.*/ANCHOR=$anchor/" "$here/prepare.sh" > check
 cat > gh <<'FAKE'
 #!/usr/bin/env bash
-if [[ $1 == api ]]; then
+set -eu
+if [[ $1 == release && $2 == create ]]; then
+  [[ $3 == access-2027.1.0-3.1-preview && $* == *"--prerelease --latest=false"* ]]
+  [[ $* == *"--target $SOURCE_SHA"* ]]
+  [[ $* == *"VaultAccess-$TAG-preview.apk verification.txt SHA256SUMS"* ]]
+  jq -n --rawfile notes ../notes.md '[{draft:false,body:$notes,assets:[{name:"test.apk",state:"uploaded",size:4}]}]' > "$HOME/releases"
+elif [[ $1 == api && $2 == repos/fixture/fork/* ]]; then
+  if [[ -s "$HOME/releases" ]]; then cat "$HOME/releases"; else echo '[]'; fi
+elif [[ $1 == api ]]; then
   printf '[{"tag_name":"v2030.1.0-bwa","prerelease":false,"draft":false},{"tag_name":"v2027.3.0-bwpm","prerelease":true,"draft":false},{"tag_name":"v2027.2.0-bwpm","prerelease":false,"draft":true},{"tag_name":"%s","prerelease":false,"draft":false},{"tag_name":"v2026.12.0-bwpm","prerelease":false,"draft":false}]' "$fixture"
 else
   [[ $1 == auth && $2 == setup-git ]]
@@ -52,6 +60,19 @@ git -C first/source merge-base --is-ancestor "$fixture" HEAD
 export TAG=$fixture BASE=$(sed -n 's/^base=//p' output)
 export PATCH_SHA=$(sed -n 's/^patch=//p' output) TREE=$(sed -n 's/^tree=//p' output)
 (cd publish && bash ../check record)
+export SOURCE_SHA=$(sed -n 's/^source=//p' output)
+export GITHUB_RUN_NUMBER=3 GITHUB_RUN_ID=100 GITHUB_RUN_ATTEMPT=1 MODE=preview
+test "$(git -C repos/fixture/fork.git rev-parse "$SOURCE_SHA^{tree}")" = "$TREE"
+mkdir retry signed
+(cd retry && bash ../check)
+test -s retry/source/new
+apk="VaultAccess-$TAG-preview.apk"
+echo test > "signed/$apk"
+(cd signed && sha256sum "$apk" > SHA256SUMS)
+printf 'mode=%s\nupstream=%s\npatch=%s\ntree=%s\nworkflow=%s\nrun=%s\n' \
+    "$MODE" "$TAG" "$PATCH_SHA" "$TREE" "$GITHUB_SHA" "$GITHUB_RUN_NUMBER" > signed/verification.txt
+if TREE=bad bash "$here/release.sh"; then exit 1; fi
+bash "$here/release.sh"
 (cd skipped && bash ../check)
 grep -q 'Already built' summary
 test ! -d skipped/source
@@ -64,4 +85,4 @@ git -C upstream push -q ../repos/bitwarden/android.git "refs/tags/$fixture"
 if (cd conflict && bash ../check) > conflict.log 2>&1; then exit 1; fi
 grep -q 'Conflict on' conflict.log
 test "$(git -C repos/fixture/fork.git rev-parse access-patches)" = "$PATCH_SHA"
-echo 'PASS: release filtering, rebase, workflow isolation, publish, skip and conflict safety.'
+echo 'PASS: release filtering, rebase, workflow isolation, verified release, retry, skip and conflict safety.'
